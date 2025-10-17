@@ -1,0 +1,40 @@
+version: '3.7'
+
+services:
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: n8n
+    restart: always
+    environment:
+      # This must match the external URL you will use
+      - WEBHOOK_URL=https://ubuntuservervm/
+      # Set a timezone to avoid issues with scheduling
+      - GENERIC_TIMEZONE=America/Los_Angeles # Change to your timezone
+    volumes:
+      # Maps the local data directory to the container for persistence
+      - ./n8n_data:/home/node/.n8n
+    networks:
+      - n8n-network
+
+  nginx:
+    image: nginx:alpine
+    container_name: n8n-proxy
+    restart: always
+    ports:
+      # Exposes Nginx to your local network
+      - '80:80'
+      - '443:443'
+    volumes:
+      # Maps your Nginx config into the container
+      - ./nginx/conf.d/n8n.conf:/etc/nginx/conf.d/default.conf:ro
+      # Maps the generated cert and key into the container
+      - ./certs/ubuntuservervm+1.pem:/etc/ssl/certs/cert.pem:ro
+      - ./certs/ubuntuservervm+1-key.pem:/etc/ssl/certs/key.pem:ro
+    depends_on:
+      - n8n
+    networks:
+      - n8n-network
+
+networks:
+  n8n-network:
+    driver: bridge

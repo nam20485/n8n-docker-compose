@@ -1,0 +1,96 @@
+version: '3.7'
+
+# This section allows us to use the .env file
+x-environment: &n8n-environment
+  # Database Configuration
+  DB_TYPE: postgresdb
+  DB_POSTGRESDB_HOST: postgres
+  DB_POSTGRESDB_PORT: 5432
+  DB_POSTGRESDB_DATABASE: ${POSTGRES_DB}
+  DB_POSTGRESDB_USER: ${POSTGRES_USER}
+  DB_POSTGRESDB_PASSWORD: ${POSTGRES_PASSWORD}
+  # Queue Configuration
+  EXECUTIONS_MODE: queue
+  QUEUE_BULL_REDIS_HOST: redis
+  QUEUE_BULL_REDIS_PORT: 6379
+  # Generic n8n Settings
+  WEBHOOK_URL: https://ubuntuservervm/
+  GENERIC_TIMEZONE: America/Los_Angeles # Change to your timezone
+
+services:
+  postgres:
+    image: postgres:14
+    container_name: n8n-postgres
+    restart: always
+    environment:
+      - POSTGRES_USER=${POSTGRES_USER}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+      - POSTGRES_DB=${POSTGRES_DB}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - n8n-network
+
+  redis:
+    image: redis:alpine
+    container_name: n8n-redis
+    restart: always
+    volumes:
+      - redis_data:/data
+    networks:
+      - n8n-network
+
+  n8n-main:
+    image: n8nio/n8n:latest
+    container_name: n8n-main
+    restart: always
+    environment: *n8n-environment
+    # The main process handles the UI and webhooks
+    # The default command is "n8n", so we don't need to specify it
+    #command: n8n start --tunnel # <-- Add this line
+    volumes:
+      - ./n8n_data:/home/node/.n8n
+    depends_on:
+      - postgres
+      - redis
+    networks:
+      - n8n-network
+
+  n8n-worker:
+    image: n8nio/n8n:latest
+    container_name: n8n-worker
+    restart: always
+    environment: *n8n-environment
+    # This command tells the container to start as a worker
+    command: worker # <-- This is the correct argument
+    volumes:
+      - ./n8n_data:/home/node/.n8n
+    depends_on:
+      - n8n-main
+    networks:
+      - n8n-network
+
+  nginx:
+    image: nginx:alpine
+    container_name: n8n-proxy
+    restart: always
+    ports:
+      - '80:80'
+      - '443:443'
+    volumes:
+      - ./nginx/conf.d/n8n.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./certs/ubuntuservervm+1.pem:/etc/ssl/certs/cert.pem:ro
+      - ./certs/ubuntuservervm+1-key.pem:/etc/ssl/certs/key.pem:ro
+    # Nginx now talks to the n8n-main service
+    depends_on:
+      - n8n-main
+    networks:
+      - n8n-network
+
+networks:
+  n8n-network:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  redis_data:
